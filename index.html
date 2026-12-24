@@ -77,6 +77,16 @@
       place-items: center;
     }
 
+    #ytPlayerWrap {
+      position: fixed;
+      width: 1px;
+      height: 1px;
+      opacity: 0;
+      pointer-events: none;
+      bottom: 0;
+      right: 0;
+    }
+
     .toast {
       position: fixed;
       top: -110px;
@@ -314,9 +324,9 @@
   <canvas id="skyCanvas"></canvas>
   <div class="rain-layer" id="rainLayer"></div>
 
-  <audio id="bgMusic" loop preload="auto">
-    <source src="video_1.mp4" type="video/mp4" />
-  </audio>
+  <div id="ytPlayerWrap">
+    <div id="ytPlayer"></div>
+  </div>
   <button class="music-btn" id="musicBtn" title="دەنگ">🔇</button>
 
   <div class="toast" id="noToast">
@@ -405,36 +415,89 @@
 
   <script>
     const SECRET_PIN = "280823";
+    const YT_VIDEO_ID = "SThaAgpHN4c";
     const LETTER_TEXT = `لەگەڵ هاتنی ساڵی نوێ
 ئەوەی دڵخۆشم دەکات بوون و مانەوەی تۆیە هیوادارم هەمیشە بەو شێوە جوان و بەهێز و ئازیزە بمێنیتەوە و بتبینم 
 
 زۆر تایبەتیت تۆرینە شێتی دڵم 🤍🥹`;
 
-    // مۆسیقا
-    const bgMusic = document.getElementById("bgMusic");
+    // مۆسیقای یوتیوب (IFrame API)
     const musicBtn = document.getElementById("musicBtn");
-    let musicStarted = false;
+    let ytPlayer = null;
+    let ytReady = false;
+    let isPlaying = false;
+    let wantsPlayOnReady = false;
+
+    const ytTag = document.createElement("script");
+    ytTag.src = "https://www.youtube.com/iframe_api";
+    document.head.appendChild(ytTag);
+
+    window.onYouTubeIframeAPIReady = function () {
+      ytPlayer = new YT.Player("ytPlayer", {
+        videoId: YT_VIDEO_ID,
+        playerVars: {
+          autoplay: 0,
+          loop: 1,
+          playlist: YT_VIDEO_ID,
+          controls: 0,
+          playsinline: 1,
+          rel: 0
+        },
+        events: {
+          onReady: () => {
+            ytReady = true;
+            if (wantsPlayOnReady) {
+              ytPlayer.unMute();
+              ytPlayer.setVolume(100);
+              ytPlayer.playVideo();
+              isPlaying = true;
+              musicBtn.textContent = "🔊";
+            }
+          },
+          onStateChange: (e) => {
+            if (e.data === YT.PlayerState.PLAYING) {
+              isPlaying = true;
+              musicBtn.textContent = "🔊";
+            } else if (e.data === YT.PlayerState.PAUSED) {
+              isPlaying = false;
+              musicBtn.textContent = "🔇";
+            }
+          }
+        }
+      });
+    };
 
     function startMusic() {
-      if (musicStarted) return;
-      bgMusic.play().then(() => {
-        musicStarted = true;
+      wantsPlayOnReady = true;
+      if (!ytReady || !ytPlayer) return;
+      try {
+        ytPlayer.unMute();
+        ytPlayer.setVolume(100);
+        ytPlayer.playVideo();
+        isPlaying = true;
         musicBtn.textContent = "🔊";
-      }).catch(() => {});
+      } catch (_) {}
     }
 
-    window.addEventListener("load", startMusic);
     document.addEventListener("click", startMusic, { once: true });
     document.addEventListener("touchstart", startMusic, { once: true });
 
     musicBtn.addEventListener("click", (e) => {
       e.stopPropagation();
-      if (bgMusic.paused) {
-        bgMusic.play().catch(() => {});
+      if (!ytReady || !ytPlayer) {
+        wantsPlayOnReady = !wantsPlayOnReady;
+        musicBtn.textContent = wantsPlayOnReady ? "🔊" : "🔇";
+        return;
+      }
+      if (!isPlaying) {
+        ytPlayer.unMute();
+        ytPlayer.setVolume(100);
+        ytPlayer.playVideo();
+        isPlaying = true;
         musicBtn.textContent = "🔊";
-        musicStarted = true;
       } else {
-        bgMusic.pause();
+        ytPlayer.pauseVideo();
+        isPlaying = false;
         musicBtn.textContent = "🔇";
       }
     });
@@ -470,6 +533,7 @@
     let targetNight = 0;
 
     function checkPin() {
+      startMusic();
       if (getPin() === SECRET_PIN) {
         errorMsg.textContent = "";
         targetNight = 1;
@@ -497,6 +561,7 @@
     });
 
     function openLetterFlow() {
+      startMusic();
       noToast.classList.remove("show");
       askEnvelope.classList.add("open");
       startRain(36);
